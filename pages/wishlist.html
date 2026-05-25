@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>My Wishlist — WanderGuide</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="../index.html" class="logo">
+        <i class="fas fa-compass"></i> WanderGuide
+      </a>
+      <ul class="nav-links" id="navLinks">
+        <li><a href="../index.html">Home</a></li>
+        <li><a href="explore.html">Explore</a></li>
+        <li><a href="wishlist.html" class="active">Wishlist</a></li>
+        <li id="authLinks">
+          <a href="login.html" class="btn-outline">Login</a>
+          <a href="register.html" class="btn-primary">Sign Up</a>
+        </li>
+        <li id="userMenu" style="display:none;">
+          <span id="userName"></span>
+          <a href="#" onclick="logout()" class="btn-outline">Logout</a>
+        </li>
+      </ul>
+    </div>
+  </nav>
+
+  <!-- Page Header -->
+  <div class="page-header">
+    <div class="container">
+      <h1><i class="fas fa-heart"></i> My Wishlist</h1>
+      <p>Your saved dream destinations</p>
+    </div>
+  </div>
+
+  <!-- Wishlist Content -->
+  <div class="section" style="background: var(--light); min-height: 60vh;">
+    <div class="container">
+      <div id="wishlistContent">
+        <div class="loading-spinner">
+          <i class="fas fa-spinner fa-spin"></i> Loading wishlist...
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'https://wanderguide-backend-ovlr.onrender.com/api';
+
+    window.onload = () => {
+      const user = JSON.parse(localStorage.getItem('user'));
+      if (!user) {
+        document.getElementById('wishlistContent').innerHTML = `
+          <div class="empty-state">
+            <i class="fas fa-lock"></i>
+            <h2>Login Required</h2>
+            <p>Please login to view your wishlist.</p>
+            <a href="login.html" class="submit-btn" style="display:inline-block; text-decoration:none; padding: 12px 30px; width:auto;">
+              Login
+            </a>
+          </div>
+        `;
+        return;
+      }
+
+      document.getElementById('authLinks').style.display = 'none';
+      document.getElementById('userMenu').style.display = 'flex';
+      document.getElementById('userName').textContent = `Hi, ${user.name.split(' ')[0]}`;
+      loadWishlist(user);
+    };
+
+    function logout() {
+      localStorage.removeItem('user');
+      window.location.href = '../index.html';
+    }
+
+    async function loadWishlist(user) {
+      try {
+        const res = await fetch(`${API}/wishlist`, {
+          headers: { 'Authorization': `Bearer ${user.token}` }
+        });
+        const data = await res.json();
+        const destinations = data.destinations || [];
+
+        if (destinations.length === 0) {
+          document.getElementById('wishlistContent').innerHTML = `
+            <div class="empty-state">
+              <i class="fas fa-heart-broken"></i>
+              <h2>Your wishlist is empty</h2>
+              <p>Start exploring and save destinations you love!</p>
+              <a href="explore.html" class="submit-btn" style="display:inline-block; text-decoration:none; padding: 12px 30px; width:auto;">
+                Explore Destinations
+              </a>
+            </div>
+          `;
+          return;
+        }
+
+        document.getElementById('wishlistContent').innerHTML = `
+          <div class="wishlist-header">
+            <h2>${destinations.length} saved destination${destinations.length !== 1 ? 's' : ''}</h2>
+            <a href="explore.html" class="view-all">
+              Explore More <i class="fas fa-arrow-right"></i>
+            </a>
+          </div>
+          <div class="destinations-grid" id="wishlistGrid"></div>
+        `;
+
+        document.getElementById('wishlistGrid').innerHTML = destinations.map(d => `
+          <div class="destination-card" id="card-${d._id}">
+            <div class="card-image" onclick="window.location='destination.html?id=${d._id}'">
+              <img src="${d.images[0] || 'https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?w=400'}"
+                   alt="${d.name}"
+                   onerror="this.src='https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?w=400'"/>
+              <span class="category-badge">${d.category}</span>
+            </div>
+            <div class="card-body">
+              <h3 onclick="window.location='destination.html?id=${d._id}'" style="cursor:pointer">${d.name}</h3>
+              <p class="card-location">
+                <i class="fas fa-map-marker-alt"></i>
+                ${d.state ? d.state + ', ' : ''}${d.country}
+              </p>
+              <p class="card-desc">${d.description.substring(0, 100)}...</p>
+              <div class="card-footer">
+                <span class="season-tag"><i class="fas fa-sun"></i> ${d.bestSeason}</span>
+                <button onclick="removeFromWishlist('${d._id}')" class="remove-btn">
+                  <i class="fas fa-heart-broken"></i> Remove
+                </button>
+              </div>
+            </div>
+          </div>
+        `).join('');
+
+      } catch (err) {
+        document.getElementById('wishlistContent').innerHTML = `
+          <div class="empty-state">
+            <i class="fas fa-exclamation-circle"></i>
+            <h2>Something went wrong</h2>
+            <p>Could not load your wishlist. Make sure the server is running.</p>
+          </div>
+        `;
+      }
+    }
+
+    async function removeFromWishlist(destinationId) {
+      const user = JSON.parse(localStorage.getItem('user'));
+      try {
+        const res = await fetch(`${API}/wishlist/${destinationId}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${user.token}` }
+        });
+        if (res.ok) {
+          const card = document.getElementById(`card-${destinationId}`);
+          card.style.transition = 'opacity 0.3s';
+          card.style.opacity = '0';
+          setTimeout(() => {
+            card.remove();
+            const remaining = document.querySelectorAll('.destination-card').length;
+            if (remaining === 0) {
+              document.getElementById('wishlistContent').innerHTML = `
+                <div class="empty-state">
+                  <i class="fas fa-heart-broken"></i>
+                  <h2>Your wishlist is empty</h2>
+                  <p>Start exploring and save destinations you love!</p>
+                  <a href="explore.html" class="submit-btn" style="display:inline-block; text-decoration:none; padding: 12px 30px; width:auto;">
+                    Explore Destinations
+                  </a>
+                </div>
+              `;
+            }
+          }, 300);
+        }
+      } catch (err) {
+        alert('Failed to remove from wishlist.');
+      }
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Explore — WanderGuide</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="../index.html" class="logo">
+        <i class="fas fa-compass"></i> WanderGuide
+      </a>
+      <ul class="nav-links" id="navLinks">
+        <li><a href="../index.html">Home</a></li>
+        <li><a href="explore.html" class="active">Explore</a></li>
+        <li><a href="wishlist.html">Wishlist</a></li>
+        <li id="authLinks">
+          <a href="login.html" class="btn-outline">Login</a>
+          <a href="register.html" class="btn-primary">Sign Up</a>
+        </li>
+        <li id="userMenu" style="display:none;">
+          <span id="userName"></span>
+          <a href="#" onclick="logout()" class="btn-outline">Logout</a>
+        </li>
+      </ul>
+      <div class="hamburger" onclick="toggleMenu()">
+        <i class="fas fa-bars"></i>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Page Header -->
+  <div class="page-header">
+    <div class="container">
+      <h1><i class="fas fa-globe"></i> Explore Destinations</h1>
+      <p>Discover amazing places around the world</p>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="filters-bar">
+    <div class="container">
+      <div class="filters-inner">
+        <div class="search-filter">
+          <i class="fas fa-search"></i>
+          <input type="text" id="searchInput" placeholder="Search destinations..."/>
+        </div>
+        <select id="categoryFilter">
+          <option value="">All Categories</option>
+          <option value="beach">🏖️ Beach</option>
+          <option value="mountain">⛰️ Mountain</option>
+          <option value="city">🏙️ City</option>
+          <option value="forest">🌿 Forest</option>
+          <option value="desert">🏜️ Desert</option>
+          <option value="cultural">🏛️ Cultural</option>
+        </select>
+        <select id="seasonFilter">
+          <option value="">All Seasons</option>
+          <option value="summer">☀️ Summer</option>
+          <option value="winter">❄️ Winter</option>
+          <option value="spring">🌸 Spring</option>
+          <option value="autumn">🍂 Autumn</option>
+          <option value="all year">🌍 All Year</option>
+        </select>
+        <button onclick="getNearby()" class="nearby-btn">
+          <i class="fas fa-location-arrow"></i> Near Me
+        </button>
+        <button onclick="resetFilters()" class="reset-btn">
+          <i class="fas fa-times"></i> Reset
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="explore-layout">
+    <div class="container">
+      <div class="explore-inner">
+
+        <!-- Destinations List -->
+        <div class="explore-list">
+          <div class="results-count" id="resultsCount">Loading...</div>
+          <div class="destinations-grid" id="destinationsGrid">
+            <div class="loading-spinner">
+              <i class="fas fa-spinner fa-spin"></i> Loading destinations...
+            </div>
+          </div>
+        </div>
+
+        <!-- Map -->
+        <div class="map-panel">
+          <div id="map"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const API = 'https://wanderguide-backend-ovlr.onrender.com/api';
+    let map, markers = [];
+
+    // Auth check
+    window.onload = () => {
+      const user = JSON.parse(localStorage.getItem('user'));
+      if (user) {
+        document.getElementById('authLinks').style.display = 'none';
+        document.getElementById('userMenu').style.display = 'flex';
+        document.getElementById('userName').textContent = `Hi, ${user.name.split(' ')[0]}`;
+      }
+      initMap();
+      loadFromURL();
+    };
+
+    function logout() {
+      localStorage.removeItem('user');
+      window.location.reload();
+    }
+
+    function toggleMenu() {
+      document.getElementById('navLinks').classList.toggle('open');
+    }
+
+    function initMap() {
+      map = L.map('map').setView([20.5937, 78.9629], 5);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+      }).addTo(map);
+    }
+
+    function loadFromURL() {
+      const params = new URLSearchParams(window.location.search);
+      const search = params.get('search');
+      const category = params.get('category');
+      if (search) document.getElementById('searchInput').value = search;
+      if (category) document.getElementById('categoryFilter').value = category;
+      loadDestinations();
+    }
+
+    async function loadDestinations() {
+      const search = document.getElementById('searchInput').value;
+      const category = document.getElementById('categoryFilter').value;
+      const season = document.getElementById('seasonFilter').value;
+
+      let url = `${API}/destinations?`;
+      if (search) url += `search=${encodeURIComponent(search)}&`;
+      if (category) url += `category=${category}&`;
+      if (season) url += `season=${season}&`;
+
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        renderDestinations(data);
+        updateMap(data);
+        document.getElementById('resultsCount').textContent = `${data.length} destination${data.length !== 1 ? 's' : ''} found`;
+      } catch (err) {
+        document.getElementById('destinationsGrid').innerHTML = '<p class="error">Could not load destinations.</p>';
+      }
+    }
+
+    function renderDestinations(destinations) {
+      const grid = document.getElementById('destinationsGrid');
+      if (destinations.length === 0) {
+        grid.innerHTML = '<p class="error">No destinations found. Try different filters.</p>';
+        return;
+      }
+      grid.innerHTML = destinations.map(d => `
+        <div class="destination-card" onclick="window.location='destination.html?id=${d._id}'">
+          <div class="card-image">
+            <img src="${d.images[0] || 'https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?w=400'}"
+                 alt="${d.name}"
+                 onerror="this.src='https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?w=400'"/>
+            <span class="category-badge">${d.category}</span>
+          </div>
+          <div class="card-body">
+            <h3>${d.name}</h3>
+            <p class="card-location"><i class="fas fa-map-marker-alt"></i> ${d.state ? d.state + ', ' : ''}${d.country}</p>
+            <p class="card-desc">${d.description.substring(0, 90)}...</p>
+            <div class="card-footer">
+              <span class="season-tag"><i class="fas fa-sun"></i> ${d.bestSeason}</span>
+              <span class="tags">${d.tags.slice(0,2).map(t => `#${t}`).join(' ')}</span>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateMap(destinations) {
+      markers.forEach(m => map.removeLayer(m));
+      markers = [];
+      destinations.forEach(d => {
+        if (d.location && d.location.coordinates) {
+          const [lng, lat] = d.location.coordinates;
+          const marker = L.marker([lat, lng])
+            .addTo(map)
+            .bindPopup(`
+              <b>${d.name}</b><br>
+              ${d.country}<br>
+              <a href="destination.html?id=${d._id}">View Details →</a>
+            `);
+          markers.push(marker);
+        }
+      });
+      if (markers.length > 0) {
+        const group = L.featureGroup(markers);
+        map.fitBounds(group.getBounds().pad(0.2));
+      }
+    }
+
+    async function getNearby() {
+      if (!navigator.geolocation) {
+        alert('Geolocation is not supported by your browser.');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        map.setView([latitude, longitude], 8);
+        L.marker([latitude, longitude])
+          .addTo(map)
+          .bindPopup('📍 You are here!')
+          .openPopup();
+        const res = await fetch(`${API}/destinations/nearby?lat=${latitude}&lng=${longitude}&distance=500000`);
+        const data = await res.json();
+        renderDestinations(data);
+        updateMap(data);
+      }, () => alert('Could not get your location.'));
+    }
+
+    function resetFilters() {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('categoryFilter').value = '';
+      document.getElementById('seasonFilter').value = '';
+      loadDestinations();
+    }
+
+    // Live search
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('searchInput').addEventListener('input', () => loadDestinations());
+      document.getElementById('categoryFilter').addEventListener('change', () => loadDestinations());
+      document.getElementById('seasonFilter').addEventListener('change', () => loadDestinations());
+    });
+  </script>
+</body>
+</html>

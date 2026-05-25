@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Destination — WanderGuide</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="../index.html" class="logo">
+        <i class="fas fa-compass"></i> WanderGuide
+      </a>
+      <ul class="nav-links" id="navLinks">
+        <li><a href="../index.html">Home</a></li>
+        <li><a href="explore.html">Explore</a></li>
+        <li><a href="wishlist.html">Wishlist</a></li>
+        <li id="authLinks">
+          <a href="login.html" class="btn-outline">Login</a>
+          <a href="register.html" class="btn-primary">Sign Up</a>
+        </li>
+        <li id="userMenu" style="display:none;">
+          <span id="userName"></span>
+          <a href="#" onclick="logout()" class="btn-outline">Logout</a>
+        </li>
+      </ul>
+    </div>
+  </nav>
+
+  <!-- Destination Content -->
+  <div id="destinationContent">
+    <div class="loading-page">
+      <i class="fas fa-spinner fa-spin"></i> Loading destination...
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const API = 'https://wanderguide-backend-ovlr.onrender.com/api';
+    let currentDestination = null;
+
+    window.onload = async () => {
+      const user = JSON.parse(localStorage.getItem('user'));
+      if (user) {
+        document.getElementById('authLinks').style.display = 'none';
+        document.getElementById('userMenu').style.display = 'flex';
+        document.getElementById('userName').textContent = `Hi, ${user.name.split(' ')[0]}`;
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get('id');
+      if (!id) {
+        window.location.href = 'explore.html';
+        return;
+      }
+
+      await loadDestination(id);
+      await loadReviews(id);
+    };
+
+    function logout() {
+      localStorage.removeItem('user');
+      window.location.reload();
+    }
+
+    async function loadDestination(id) {
+      try {
+        const res = await fetch(`${API}/destinations/${id}`);
+        const d = await res.json();
+        currentDestination = d;
+        document.title = `${d.name} — WanderGuide`;
+
+        document.getElementById('destinationContent').innerHTML = `
+          <!-- Hero Image -->
+          <div class="detail-hero" style="background-image: url('${d.images[0] || 'https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?w=1200'}')">
+            <div class="detail-hero-overlay">
+              <div class="detail-hero-content">
+                <a href="explore.html" class="back-btn">
+                  <i class="fas fa-arrow-left"></i> Back to Explore
+                </a>
+                <span class="category-badge-lg">${d.category}</span>
+                <h1>${d.name}</h1>
+                <p class="detail-location">
+                  <i class="fas fa-map-marker-alt"></i>
+                  ${d.state ? d.state + ', ' : ''}${d.country}
+                </p>
+                <div class="detail-tags">
+                  ${d.tags.map(t => `<span>#${t}</span>`).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Detail Body -->
+          <div class="detail-body">
+            <div class="container">
+              <div class="detail-grid">
+
+                <!-- Left: Info -->
+                <div class="detail-main">
+
+                  <!-- Quick Info -->
+                  <div class="info-cards">
+                    <div class="info-card">
+                      <i class="fas fa-sun"></i>
+                      <div>
+                        <span>Best Season</span>
+                        <strong>${d.bestSeason}</strong>
+                      </div>
+                    </div>
+                    <div class="info-card">
+                      <i class="fas fa-tag"></i>
+                      <div>
+                        <span>Category</span>
+                        <strong>${d.category}</strong>
+                      </div>
+                    </div>
+                    <div class="info-card">
+                      <i class="fas fa-globe"></i>
+                      <div>
+                        <span>Country</span>
+                        <strong>${d.country}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Description -->
+                  <div class="detail-section">
+                    <h2><i class="fas fa-info-circle"></i> About ${d.name}</h2>
+                    <p>${d.description}</p>
+                  </div>
+
+                  <!-- Map -->
+                  <div class="detail-section">
+                    <h2><i class="fas fa-map"></i> Location on Map</h2>
+                    <div id="detailMap"></div>
+                  </div>
+
+                  <!-- Reviews -->
+                  <div class="detail-section">
+                    <h2><i class="fas fa-star"></i> Traveler Reviews</h2>
+                    <div id="reviewsList">
+                      <div class="loading-spinner"><i class="fas fa-spinner fa-spin"></i></div>
+                    </div>
+
+                    <!-- Add Review Form -->
+                    <div id="reviewForm" style="display:none;">
+                      <h3>Write a Review</h3>
+                      <div class="rating-input">
+                        <span>Rating:</span>
+                        <div class="stars-input" id="starsInput">
+                          ${[1,2,3,4,5].map(n => `
+                            <i class="fas fa-star" data-rating="${n}" onclick="setRating(${n})"></i>
+                          `).join('')}
+                        </div>
+                        <span id="ratingText">Select rating</span>
+                      </div>
+                      <textarea id="reviewComment" placeholder="Share your experience..." rows="4"></textarea>
+                      <button onclick="submitReview('${d._id}')" class="submit-btn" style="width:auto; padding: 12px 30px;">
+                        <i class="fas fa-paper-plane"></i> Submit Review
+                      </button>
+                    </div>
+                    <div id="loginPrompt" style="display:none;">
+                      <p class="login-prompt-text">
+                        <a href="login.html">Login</a> to write a review.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Right: Sidebar -->
+                <div class="detail-sidebar">
+                  <div class="sidebar-card">
+                    <h3>Save to Wishlist</h3>
+                    <button onclick="toggleWishlist('${d._id}')" class="wishlist-btn" id="wishlistBtn">
+                      <i class="fas fa-heart"></i> Add to Wishlist
+                    </button>
+                  </div>
+
+                  <div class="sidebar-card">
+                    <h3>Quick Facts</h3>
+                    <ul class="quick-facts">
+                      <li><i class="fas fa-map-marker-alt"></i> ${d.country}</li>
+                      ${d.state ? `<li><i class="fas fa-flag"></i> ${d.state}</li>` : ''}
+                      <li><i class="fas fa-mountain"></i> ${d.category}</li>
+                      <li><i class="fas fa-calendar"></i> Best in ${d.bestSeason}</li>
+                    </ul>
+                  </div>
+
+                  <div class="sidebar-card">
+                    <h3>Tags</h3>
+                    <div class="sidebar-tags">
+                      ${d.tags.map(t => `<span class="tag-pill">#${t}</span>`).join('')}
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        `;
+
+        // Init map
+        if (d.location && d.location.coordinates) {
+          const [lng, lat] = d.location.coordinates;
+          const detailMap = L.map('detailMap').setView([lat, lng], 10);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap'
+          }).addTo(detailMap);
+          L.marker([lat, lng])
+            .addTo(detailMap)
+            .bindPopup(`<b>${d.name}</b>`)
+            .openPopup();
+        }
+
+        // Show review form or login prompt
+        const user = JSON.parse(localStorage.getItem('user'));
+        if (user) {
+          document.getElementById('reviewForm').style.display = 'block';
+        } else {
+          document.getElementById('loginPrompt').style.display = 'block';
+        }
+
+        // Check wishlist
+        checkWishlist(d._id);
+
+      } catch (err) {
+        document.getElementById('destinationContent').innerHTML =
+          '<p class="error" style="text-align:center; padding:4rem;">Failed to load destination.</p>';
+      }
+    }
+
+    async function loadReviews(id) {
+      try {
+        const res = await fetch(`${API}/reviews/${id}`);
+        const reviews = await res.json();
+        const container = document.getElementById('reviewsList');
+
+        if (reviews.length === 0) {
+          container.innerHTML = '<p style="color:var(--gray)">No reviews yet. Be the first!</p>';
+          return;
+        }
+
+        const avg = (reviews.reduce((a, r) => a + r.rating, 0) / reviews.length).toFixed(1);
+        container.innerHTML = `
+          <div class="reviews-summary">
+            <span class="avg-rating">${avg}</span>
+            <div>
+              <div class="stars">${renderStars(avg)}</div>
+              <span style="color:var(--gray); font-size:0.9rem">${reviews.length} review${reviews.length !== 1 ? 's' : ''}</span>
+            </div>
+          </div>
+          ${reviews.map(r => `
+            <div class="review-card">
+              <div class="review-header">
+                <div class="reviewer-avatar">${r.user?.name?.charAt(0).toUpperCase() || 'U'}</div>
+                <div>
+                  <strong>${r.user?.name || 'Traveler'}</strong>
+                  <div class="stars">${renderStars(r.rating)}</div>
+                </div>
+                <span class="review-date">${new Date(r.createdAt).toLocaleDateString()}</span>
+              </div>
+              <p class="review-comment">${r.comment}</p>
+            </div>
+          `).join('')}
+        `;
+      } catch (err) {
+        document.getElementById('reviewsList').innerHTML = '<p style="color:var(--gray)">Could not load reviews.</p>';
+      }
+    }
+
+    function renderStars(rating) {
+      return [1,2,3,4,5].map(n =>
+        `<i class="fas fa-star" style="color:${n <= rating ? '#f59e0b' : '#e2e8f0'}"></i>`
+      ).join('');
+    }
+
+    let selectedRating = 0;
+    function setRating(n) {
+      selectedRating = n;
+      document.querySelectorAll('#starsInput i').forEach((star, i) => {
+        star.style.color = i < n ? '#f59e0b' : '#cbd5e1';
+      });
+      document.getElementById('ratingText').textContent = `${n} star${n > 1 ? 's' : ''}`;
+    }
+
+    async function submitReview(destinationId) {
+      const comment = document.getElementById('reviewComment').value;
+      if (!selectedRating) { alert('Please select a rating.'); return; }
+      if (!comment.trim()) { alert('Please write a comment.'); return; }
+
+      const user = JSON.parse(localStorage.getItem('user'));
+      try {
+        const res = await fetch(`${API}/reviews/${destinationId}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${user.token}`
+          },
+          body: JSON.stringify({ rating: selectedRating, comment })
+        });
+        const data = await res.json();
+        if (!res.ok) { alert(data.message); return; }
+        document.getElementById('reviewComment').value = '';
+        selectedRating = 0;
+        document.querySelectorAll('#starsInput i').forEach(s => s.style.color = '#cbd5e1');
+        document.getElementById('ratingText').textContent = 'Select rating';
+        await loadReviews(destinationId);
+      } catch (err) {
+        alert('Failed to submit review.');
+      }
+    }
+
+    async function checkWishlist(destinationId) {
+      const user = JSON.parse(localStorage.getItem('user'));
+      if (!user) return;
+      try {
+        const res = await fetch(`${API}/wishlist`, {
+          headers: { 'Authorization': `Bearer ${user.token}` }
+        });
+        const data = await res.json();
+        const inWishlist = data.destinations?.some(d =>
+          (d._id || d) === destinationId
+        );
+        const btn = document.getElementById('wishlistBtn');
+        if (btn && inWishlist) {
+          btn.innerHTML = '<i class="fas fa-heart"></i> Saved!';
+          btn.style.background = '#ef4444';
+        }
+      } catch (err) {}
+    }
+
+    async function toggleWishlist(destinationId) {
+      const user = JSON.parse(localStorage.getItem('user'));
+      if (!user) { window.location.href = 'login.html'; return; }
+      try {
+        const res = await fetch(`${API}/wishlist`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${user.token}`
+          },
+          body: JSON.stringify({ destinationId })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          const btn = document.getElementById('wishlistBtn');
+          btn.innerHTML = '<i class="fas fa-heart"></i> Saved!';
+          btn.style.background = '#ef4444';
+        } else {
+          alert(data.message);
+        }
+      } catch (err) {
+        alert('Failed to update wishlist.');
+      }
+    }
+  </script>
+</body>
+</html>

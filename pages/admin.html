@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Admin Dashboard — WanderGuide</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="../index.html" class="logo">
+        <i class="fas fa-compass"></i> WanderGuide
+      </a>
+      <ul class="nav-links">
+        <li><a href="../index.html">Home</a></li>
+        <li><a href="explore.html">Explore</a></li>
+        <li><a href="admin.html" class="active">Admin</a></li>
+        <li id="userMenu" style="display:none;">
+          <span id="userName"></span>
+          <a href="#" onclick="logout()" class="btn-outline">Logout</a>
+        </li>
+      </ul>
+    </div>
+  </nav>
+
+  <!-- Page Header -->
+  <div class="page-header">
+    <div class="container">
+      <h1><i class="fas fa-shield-alt"></i> Admin Dashboard</h1>
+      <p>Manage destinations, reviews and users</p>
+    </div>
+  </div>
+
+  <div class="admin-layout">
+    <div class="container">
+
+      <!-- Stats -->
+      <div class="stats-grid" id="statsGrid">
+        <div class="stat-card">
+          <i class="fas fa-globe"></i>
+          <div>
+            <span>Total Destinations</span>
+            <strong id="totalDestinations">...</strong>
+          </div>
+        </div>
+        <div class="stat-card">
+          <i class="fas fa-users"></i>
+          <div>
+            <span>Total Users</span>
+            <strong id="totalUsers">...</strong>
+          </div>
+        </div>
+        <div class="stat-card">
+          <i class="fas fa-star"></i>
+          <div>
+            <span>Total Reviews</span>
+            <strong id="totalReviews">...</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="admin-tabs">
+        <button class="tab-btn active" onclick="showTab('destinations')">
+          <i class="fas fa-globe"></i> Destinations
+        </button>
+        <button class="tab-btn" onclick="showTab('add')">
+          <i class="fas fa-plus"></i> Add Destination
+        </button>
+      </div>
+
+      <!-- Destinations Tab -->
+      <div id="tab-destinations" class="tab-content active">
+        <div id="adminDestList">
+          <div class="loading-spinner"><i class="fas fa-spinner fa-spin"></i> Loading...</div>
+        </div>
+      </div>
+
+      <!-- Add Destination Tab -->
+      <div id="tab-add" class="tab-content">
+        <div class="admin-form-card">
+          <h2><i class="fas fa-plus-circle"></i> Add New Destination</h2>
+
+          <div id="addError" class="alert alert-error" style="display:none;"></div>
+          <div id="addSuccess" class="alert alert-success" style="display:none;"></div>
+
+          <div class="admin-form-grid">
+            <div class="form-group">
+              <label>Destination Name *</label>
+              <input type="text" id="destName" placeholder="e.g. Manali"/>
+            </div>
+            <div class="form-group">
+              <label>Country *</label>
+              <input type="text" id="destCountry" placeholder="e.g. India"/>
+            </div>
+            <div class="form-group">
+              <label>State / Region</label>
+              <input type="text" id="destState" placeholder="e.g. Himachal Pradesh"/>
+            </div>
+            <div class="form-group">
+              <label>Category *</label>
+              <select id="destCategory">
+                <option value="">Select category</option>
+                <option value="beach">Beach</option>
+                <option value="mountain">Mountain</option>
+                <option value="city">City</option>
+                <option value="forest">Forest</option>
+                <option value="desert">Desert</option>
+                <option value="cultural">Cultural</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Best Season *</label>
+              <select id="destSeason">
+                <option value="">Select season</option>
+                <option value="summer">Summer</option>
+                <option value="winter">Winter</option>
+                <option value="spring">Spring</option>
+                <option value="autumn">Autumn</option>
+                <option value="all year">All Year</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Longitude * <small>(e.g. 77.1887)</small></label>
+              <input type="number" id="destLng" placeholder="77.1887" step="any"/>
+            </div>
+            <div class="form-group">
+              <label>Latitude * <small>(e.g. 32.2432)</small></label>
+              <input type="number" id="destLat" placeholder="32.2432" step="any"/>
+            </div>
+            <div class="form-group">
+              <label>Image URL</label>
+              <input type="text" id="destImage" placeholder="https://images.unsplash.com/..."/>
+            </div>
+            <div class="form-group" style="grid-column: 1/-1;">
+              <label>Tags <small>(comma separated)</small></label>
+              <input type="text" id="destTags" placeholder="beach, sunset, relaxing"/>
+            </div>
+            <div class="form-group" style="grid-column: 1/-1;">
+              <label>Description *</label>
+              <textarea id="destDescription" rows="4" placeholder="Describe this destination..."></textarea>
+            </div>
+          </div>
+
+          <button onclick="addDestination()" class="submit-btn" style="width:auto; padding:12px 40px;">
+            <i class="fas fa-plus"></i> Add Destination
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const API = 'https://wanderguide-backend-ovlr.onrender.com/api';
+    let user = null;
+
+    window.onload = () => {
+      user = JSON.parse(localStorage.getItem('user'));
+      if (!user || user.role !== 'admin') {
+        window.location.href = '../index.html';
+        return;
+      }
+      document.getElementById('userMenu').style.display = 'flex';
+      document.getElementById('userName').textContent = `Admin: ${user.name.split(' ')[0]}`;
+      loadStats();
+      loadDestinations();
+    };
+
+    function logout() {
+      localStorage.removeItem('user');
+      window.location.href = '../index.html';
+    }
+
+    function showTab(tab) {
+      document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`tab-${tab}`).classList.add('active');
+      event.target.closest('.tab-btn').classList.add('active');
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch(`${API}/destinations`);
+        const destinations = await res.json();
+        document.getElementById('totalDestinations').textContent = destinations.length;
+
+        let totalReviews = 0;
+        for (const d of destinations) {
+          const r = await fetch(`${API}/reviews/${d._id}`);
+          const reviews = await r.json();
+          totalReviews += reviews.length;
+        }
+        document.getElementById('totalReviews').textContent = totalReviews;
+        document.getElementById('totalUsers').textContent = '—';
+      } catch (err) {}
+    }
+
+    async function loadDestinations() {
+      try {
+        const res = await fetch(`${API}/destinations`);
+        const destinations = await res.json();
+
+        document.getElementById('adminDestList').innerHTML = `
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Category</th>
+                  <th>Country</th>
+                  <th>Season</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${destinations.map(d => `
+                  <tr>
+                    <td><strong>${d.name}</strong></td>
+                    <td><span class="category-badge" style="position:static">${d.category}</span></td>
+                    <td>${d.country}</td>
+                    <td style="text-transform:capitalize">${d.bestSeason}</td>
+                    <td>
+                      <a href="destination.html?id=${d._id}" class="action-btn view-btn">
+                        <i class="fas fa-eye"></i> View
+                      </a>
+                      <button onclick="deleteDestination('${d._id}', this)" class="action-btn delete-btn">
+                        <i class="fas fa-trash"></i> Delete
+                      </button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } catch (err) {
+        document.getElementById('adminDestList').innerHTML =
+          '<p class="error">Could not load destinations.</p>';
+      }
+    }
+
+    async function deleteDestination(id, btn) {
+      if (!confirm('Are you sure you want to delete this destination?')) return;
+      try {
+        const res = await fetch(`${API}/destinations/${id}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${user.token}` }
+        });
+        if (res.ok) {
+          btn.closest('tr').style.opacity = '0';
+          btn.closest('tr').style.transition = 'opacity 0.3s';
+          setTimeout(() => { btn.closest('tr').remove(); }, 300);
+        }
+      } catch (err) {
+        alert('Failed to delete destination.');
+      }
+    }
+
+    async function addDestination() {
+      const name = document.getElementById('destName').value.trim();
+      const country = document.getElementById('destCountry').value.trim();
+      const state = document.getElementById('destState').value.trim();
+      const category = document.getElementById('destCategory').value;
+      const bestSeason = document.getElementById('destSeason').value;
+      const lng = parseFloat(document.getElementById('destLng').value);
+      const lat = parseFloat(document.getElementById('destLat').value);
+      const image = document.getElementById('destImage').value.trim();
+      const tags = document.getElementById('destTags').value.split(',').map(t => t.trim()).filter(Boolean);
+      const description = document.getElementById('destDescription').value.trim();
+
+      if (!name || !country || !category || !bestSeason || !description || isNaN(lng) || isNaN(lat)) {
+        document.getElementById('addError').textContent = 'Please fill in all required fields.';
+        document.getElementById('addError').style.display = 'block';
+        document.getElementById('addSuccess').style.display = 'none';
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API}/destinations`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${user.token}`
+          },
+          body: JSON.stringify({
+            name, country, state, category, bestSeason,
+            description, tags,
+            images: image ? [image] : [],
+            coordinates: [lng, lat]
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          document.getElementById('addError').textContent = data.message;
+          document.getElementById('addError').style.display = 'block';
+          document.getElementById('addSuccess').style.display = 'none';
+          return;
+        }
+
+        document.getElementById('addSuccess').textContent = `✅ "${data.name}" added successfully!`;
+        document.getElementById('addSuccess').style.display = 'block';
+        document.getElementById('addError').style.display = 'none';
+
+        // Clear form
+        ['destName','destCountry','destState','destLng','destLat',
+         'destImage','destTags','destDescription'].forEach(id => {
+          document.getElementById(id).value = '';
+        });
+        document.getElementById('destCategory').value = '';
+        document.getElementById('destSeason').value = '';
+
+        loadDestinations();
+        loadStats();
+
+      } catch (err) {
+        document.getElementById('addError').textContent = 'Server error. Try again.';
+        document.getElementById('addError').style.display = 'block';
+      }
+    }
+  </script>
+</body>
+</html>
